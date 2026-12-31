@@ -41,7 +41,7 @@ Options are passed with `-e NAME=value` before `debian:trixie`. They are describ
 - **In the QEMU emulator with UEFI firmware only:** the installer's keyboard question, the other desktop choices, installations without SSH or without a desktop, wrong answers in the installer, and an ISO built without `qvwm-setup.sh`.
 - **Not tested:** the Docker command above as written. The builds ran with the same tools unpacked by hand. Booting the ISO written directly to a stick, without Ventoy, is also untested.
 
-The step-by-step record of these tests is in Appendix E of the guide in the companion project `tinycore-wyse3040`, which also has the hardware-specific parts for that device.
+The step-by-step record of these tests is in Appendix E of the guide in the companion project [tinycore-wyse3040](https://github.com/picpp/tinycore-wyse3040), which also has the hardware-specific parts for that device.
 
 ## Origin
 
