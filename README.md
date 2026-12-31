@@ -1,2 +1,54 @@
-# tinycore-uefi-installer
-Build script for a UEFI live and installer ISO of 64-bit Tiny Core Linux. The installer asks for keyboard layout, SSH, desktop, time zone and hostname, and works offline.
+# Tiny Core Linux UEFI installer ISO
+
+A script that builds a live and installer ISO of 64-bit Tiny Core Linux for UEFI PCs. The ISO boots by UEFI through GRUB and brings its own installer for a GPT disk with an EFI partition.
+
+**The installer erases the whole target drive.** It says so and waits for a confirmation, and the ISO contains a backup tool to use first.
+
+## What the ISO offers
+
+The boot menu has these entries:
+
+- **Live system**: Tiny Core running from RAM, nothing is changed on the PC
+- **Live system with SSH**: the same, with an SSH server and a random password shown on screen
+- **Live system with Desktop**: the same, with Tiny Core's default desktop
+- **Install Tiny Core Linux to this computer**
+- A submenu for the keyboard layout
+
+The installer asks for keyboard layout, SSH (with a password for user `tc`), desktop (none, `flwm_topside`, `jwm` or `qvwm`), time zone and hostname. It copies only the extensions the answers need. Everything is packed into the ISO, so the live system and the installer work without a network.
+
+## Contents
+
+| File | What it is |
+| --- | --- |
+| [build-tc-iso.sh](build-tc-iso.sh) | Builds the ISO |
+| [qvwm-setup.sh](qvwm-setup.sh) | Sets up the `qvwm` window manager (Windows 95 look) for user `tc`. The build packs it into the ISO if it lies next to the build script; without it the installer does not offer `qvwm`. It can also be run by hand on an installed Tiny Core |
+
+## Build
+
+On a Linux PC with Docker, in a folder with both files:
+
+```sh
+docker run --rm -v "$PWD":/work -w /work debian:trixie bash build-tc-iso.sh
+```
+
+This writes `CorePure64-UEFI-<version>.iso`, for example `CorePure64-UEFI-17.1.iso`. Copy it to a [Ventoy](https://www.ventoy.net/) stick and boot from it with Secure Boot turned off.
+
+Options are passed with `-e NAME=value` before `debian:trixie`. They are described at the top of the script: preselected keyboard layout, the list of layouts, an SSH key or fixed SSH password, extra extensions and the Tiny Core release.
+
+## Status
+
+- **On a real PC, one Dell Wyse 3040:** live system, backup tool, and an installation with SSH, `qvwm`, time zone and hostname.
+- **In the QEMU emulator with UEFI firmware only:** the installer's keyboard question, the other desktop choices, installations without SSH or without a desktop, wrong answers in the installer, and an ISO built without `qvwm-setup.sh`.
+- **Not tested:** the Docker command above as written. The builds ran with the same tools unpacked by hand. Booting the ISO written directly to a stick, without Ventoy, is also untested.
+
+The step-by-step record of these tests is in Appendix E of the guide in the companion project `tinycore-wyse3040`, which also has the hardware-specific parts for that device.
+
+## Origin
+
+The scripts were written with Claude (Anthropic) in December 2026. This project is not affiliated with the Tiny Core Linux project.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE).
+
+Not covered by it: the small sphere icon on the Start button in `qvwm-setup.sh` is derived from the Tiny Core Linux logo and remains the Tiny Core project's artwork.
