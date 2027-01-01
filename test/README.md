@@ -24,16 +24,16 @@ With hardware acceleration (`/dev/kvm`) a start takes seconds. Without it, for e
 Use two terminals, both in the project folder. In the first, start the emulator; it runs until the emulated machine powers off:
 
 ```sh
-test/run-qemu.sh new CorePure64-UEFI-17.1.iso
+bash test/run-qemu.sh new CorePure64-UEFI-17.1.iso
 ```
 
 In the second, type into it and look at the screen:
 
 ```sh
-test/mon.py wait:90 shot:screen.png
+python3 test/mon.py wait:90 shot:screen.png
 ```
 
-`SHOW=1 test/run-qemu.sh ...` opens a window, and you can type there yourself. The three ways to start:
+`SHOW=1 bash test/run-qemu.sh ...` opens a window, and you can type there yourself. The three ways to start:
 
 | Command | Test disk | Starts from |
 | --- | --- | --- |
@@ -48,15 +48,15 @@ Always end a run with `sudo poweroff` inside the emulated machine, so the test d
 First terminal:
 
 ```sh
-test/run-qemu.sh new CorePure64-UEFI-17.1.iso
+bash test/run-qemu.sh new CorePure64-UEFI-17.1.iso
 ```
 
 Second terminal. The answers are: drive `sda`, keep the keyboard, no SSH, desktop `4`, UTC, a hostname, and the drive name again.
 
 ```sh
-test/mon.py wait:120 line:tc-uefi-install wait:6 line:sda wait:4 key:ret wait:2 line:n wait:2 line:4 wait:2 key:ret wait:2 line:testbox wait:4 shot:1-questions.png
-test/mon.py line:sda wait:170 shot:2-installed.png
-test/mon.py line:"sudo poweroff"
+python3 test/mon.py wait:120 line:tc-uefi-install wait:6 line:sda wait:4 key:ret wait:2 line:n wait:2 line:4 wait:2 key:ret wait:2 line:testbox wait:4 shot:1-questions.png
+python3 test/mon.py line:sda wait:170 shot:2-installed.png
+python3 test/mon.py line:"sudo poweroff"
 ```
 
 - `1-questions.png`: no update is offered. The last lines show the chosen answers and ask for the drive name again.
@@ -65,11 +65,11 @@ test/mon.py line:"sudo poweroff"
 Then start the installed system:
 
 ```sh
-test/run-qemu.sh disk
+bash test/run-qemu.sh disk
 ```
 
 ```sh
-test/mon.py wait:400 shot:3-desktop.png
+python3 test/mon.py wait:400 shot:3-desktop.png
 ```
 
 - `3-desktop.png`: the desktop, with three shortcuts and a taskbar. With `qvwm-flat.tcz` in the ISO it is the flat light look.
@@ -77,9 +77,9 @@ test/mon.py wait:400 shot:3-desktop.png
 To type commands, open a terminal with the Windows key and the arrow keys, then end the run:
 
 ```sh
-test/mon.py key:meta_l wait:3 key:down wait:1 key:right wait:2 key:down wait:1 key:down wait:1 key:ret wait:15
-test/mon.py line:"uname -r; hostname" wait:3 shot:4-terminal.png
-test/mon.py line:"sudo poweroff"
+python3 test/mon.py key:meta_l wait:3 key:down wait:1 key:right wait:2 key:down wait:1 key:down wait:1 key:ret wait:15
+python3 test/mon.py line:"uname -r; hostname" wait:3 shot:4-terminal.png
+python3 test/mon.py line:"sudo poweroff"
 ```
 
 ## Test 2: update an installed system
@@ -94,21 +94,21 @@ docker run --rm -v "$PWD":/work -w /work -e TCVER=16.x debian:trixie bash build-
 2. Start the installed system (`run-qemu.sh disk`), open a terminal, and leave something to find again:
 
    ```sh
-   test/mon.py line:"echo keepme > marker.txt; cd /etc/sysconfig/tcedir/optional; cp aterm.tcz myown.tcz; cd"
-   test/mon.py line:"sudo poweroff"
+   python3 test/mon.py line:"echo keepme > marker.txt; cd /etc/sysconfig/tcedir/optional; cp aterm.tcz myown.tcz; cd"
+   python3 test/mon.py line:"sudo poweroff"
    ```
 
 3. Start the new ISO with the same disk and run the installer:
 
    ```sh
-   test/run-qemu.sh iso CorePure64-UEFI-17.1.iso
+   bash test/run-qemu.sh iso CorePure64-UEFI-17.1.iso
    ```
 
    ```sh
-   test/mon.py wait:150 line:tc-uefi-install wait:6 line:sda wait:10 shot:5-offer.png
-   test/mon.py key:ret wait:50 key:ret wait:5 key:ret wait:35 shot:6-list.png
-   test/mon.py line:sda wait:150 shot:7-updated.png
-   test/mon.py line:"sudo poweroff"
+   python3 test/mon.py wait:150 line:tc-uefi-install wait:6 line:sda wait:10 shot:5-offer.png
+   python3 test/mon.py key:ret wait:50 key:ret wait:5 key:ret wait:35 shot:6-list.png
+   python3 test/mon.py line:sda wait:150 shot:7-updated.png
+   python3 test/mon.py line:"sudo poweroff"
    ```
 
    - `5-offer.png`: "An installation made by this installer is on /dev/sda", with the choices update and erase.
@@ -118,7 +118,7 @@ docker run --rm -v "$PWD":/work -w /work -e TCVER=16.x debian:trixie bash build-
 4. Start the updated system (`run-qemu.sh disk`), wait for the desktop, open a terminal and check:
 
    ```sh
-   test/mon.py line:"uname -r; hostname; date +%Z; cat marker.txt; ls /etc/sysconfig/tcedir/optional | grep myown" wait:3 shot:8-kept.png
+   python3 test/mon.py line:"uname -r; hostname; date +%Z; cat marker.txt; ls /etc/sysconfig/tcedir/optional | grep myown" wait:3 shot:8-kept.png
    ```
 
    - `8-kept.png`: the new kernel version, the old hostname and time zone, `keepme`, and `myown.tcz`.
