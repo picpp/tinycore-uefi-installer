@@ -4,6 +4,9 @@
 # Tiny Core background and logo, 24-hour clock, no workspace pager.
 # Writes ~/.qvwmrc, ~/.qvwm/images, ~/.X.d/background, ~/.X.d/volume
 # and the volume helper ~/.local/bin/tc-volume.
+# With the patched qvwm from the extension qvwm-flat it sets up the flat
+# look instead of the Windows 95 look, with a light and a dark theme and
+# the helper ~/.local/bin/tc-theme to switch between them.
 # Run as user tc on the installed system. The desktop restarts with the
 # next login; an existing ~/.qvwmrc is kept as ~/.qvwmrc.old.
 SRC=/usr/local/share/qvwm/system.qvwmrc
@@ -722,6 +725,86 @@ VOL_END
 chmod 755 ~/.local/bin/tc-volume
 printf '(sleep 6; "$HOME/.local/bin/tc-volume" restore) > /dev/null 2>&1 &\n' > ~/.X.d/volume
 
+# ---------------------------------------------------------------- flat look
+# The extension qvwm-flat brings a patched qvwm with a flat light and a flat
+# dark theme. If it is installed, use them; "tc-theme light|dark|classic|toggle"
+# switches, also from Start > Settings > Appearance. "classic" is qvwm's own
+# look, from the default theme written above. The choice is kept in ~/.tc-theme.
+FLAT=no
+THEME=default
+if [ -f /usr/local/share/qvwm/flat-light.qvwm-theme ]; then
+  FLAT=yes
+  THEME=current
+  for t in light dark; do
+    { cat /usr/local/share/qvwm/flat-$t.qvwm-theme
+      printf 'DefaultIcon\t\t= "tclogo16.xpm"\n'
+      printf 'DefaultLargeIcon\t= "app32.xpm"\n'
+      printf 'DefaultShortcutIcon\t= "app32.xpm"\n'
+      printf 'DefaultMenuItemIcon\t= "blank16.xpm"\n'
+    } > "$HOME/.qvwm/flat-$t.qvwm-theme"
+  done
+  # Menu entries without an icon of their own get an empty one.
+  {
+    echo '/* XPM */'
+    echo 'static char *blank16[] = {'
+    echo '"16 16 1 1",'
+    echo '". c None",'
+    i=0
+    while [ $i -lt 15 ]; do echo '"................",'; i=$((i + 1)); done
+    echo '"................"};'
+  } > "$IMG/blank16.xpm"
+  T=$(cat ~/.tc-theme 2> /dev/null || true)
+  case "$T" in light|dark|classic) ;; *) T=light ;; esac
+  echo $T > ~/.tc-theme
+  if [ $T = classic ]; then
+    cp "$HOME/.qvwm/default.qvwm-theme" "$HOME/.qvwm/current.qvwm-theme"
+  else
+    cp "$HOME/.qvwm/flat-$T.qvwm-theme" "$HOME/.qvwm/current.qvwm-theme"
+  fi
+  cat > ~/.local/bin/tc-theme << 'THEME_END'
+#!/bin/sh
+# tc-theme light | dark | classic | toggle | background
+D=$HOME/.qvwm
+CUR=$(cat "$HOME/.tc-theme" 2> /dev/null || echo light)
+
+# Paints the desktop for the current mode: the Tiny Core background for
+# light and classic, the dark theme's desktop colour for dark.
+background() {
+  if [ "$CUR" = dark ] && which hsetroot > /dev/null 2>&1; then
+    C=$(sed -n 's/^DesktopColor[^"]*"\(#[0-9A-Fa-f]*\)".*/\1/p' "$D/flat-dark.qvwm-theme" | head -n 1)
+    hsetroot -solid "${C:-#0b3a66}"
+  elif [ -x "$HOME/.setbackground" ]; then
+    "$HOME/.setbackground"
+  fi
+}
+
+case "$1" in
+  light|dark|classic) NEW=$1 ;;
+  # toggle changes between light and dark; from classic it goes to dark.
+  toggle) if [ "$CUR" = dark ]; then NEW=light; else NEW=dark; fi ;;
+  background) background; exit 0 ;;
+  *) echo "usage: tc-theme light|dark|classic|toggle|background"; exit 1 ;;
+esac
+# classic is qvwm's own look: the default theme, without the flat settings.
+if [ $NEW = classic ]; then F=$D/default.qvwm-theme; else F=$D/flat-$NEW.qvwm-theme; fi
+if [ ! -f "$F" ]; then
+  echo "No theme $F. Run qvwm-setup.sh with the extension qvwm-flat loaded."
+  exit 1
+fi
+cp "$F" "$D/current.qvwm-theme"
+echo $NEW > "$HOME/.tc-theme"
+# qvwm reads its settings again on this signal; open windows stay open.
+pkill -HUP -x qvwm
+# qvwm paints the desktop in one colour when it starts; paint the background
+# for the new mode over it a moment later.
+CUR=$NEW
+(sleep 4; background) > /dev/null 2>&1 &
+THEME_END
+  chmod 755 ~/.local/bin/tc-theme
+  # At login the background follows the mode as well.
+  printf '(sleep 4; "$HOME/.local/bin/tc-theme" background) > /dev/null 2>&1 &\n' > ~/.X.d/background
+fi
+
 # The file manager xfe places its own window; start it clear of the shortcuts.
 if [ ! -f ~/.config/xfe/xferc ]; then
   mkdir -p ~/.config/xfe
@@ -748,6 +831,12 @@ awk '{gsub(/\\t/, "\t"); print}' > /tmp/qv-startmenu.txt << 'M'
 \t\t"\&Mute on/off"\t""\t"tc-volume mute"
 \t\t"Mi\&xer"\t""\t"tc-volume mixer"
 \t-
+\t"\&Appearance"\t"gear16.xpm"
+\t+
+\t\t"\&Light"\t""\t"tc-theme light"
+\t\t"\&Dark"\t\t""\t"tc-theme dark"
+\t\t"\&Classic"\t""\t"tc-theme classic"
+\t-
 \t"\&Taskbar"\t\t"app16.xpm"
 \t+
 \t\t"\&Bottom"\t""\tQVWM_BOTTOM
@@ -758,14 +847,20 @@ awk '{gsub(/\\t/, "\t"); print}' > /tmp/qv-startmenu.txt << 'M'
 -
 "\&Run"\t\t\t"run32.xpm"\t"flrun"
 ""\t\t\t""\t\tQVWM_SEPARATOR
-"\&Shut down"\t\t"power32.xpm"\t"exittc"
+"Sh\&ut down"\t\t"power32.xpm"\t"exittc"
 "E\&xit to prompt"\t"term32.xpm"\tQVWM_EXIT
 
 M
 
+# The Appearance menu only makes sense with the flat themes.
+if [ $FLAT = no ]; then
+  awk '/Appearance/ { n = 6 } n > 0 { n--; next } { print }' /tmp/qv-startmenu.txt > /tmp/qv-startmenu.tmp
+  mv /tmp/qv-startmenu.tmp /tmp/qv-startmenu.txt
+fi
+
 awk '{gsub(/\\t/, "\t"); print}' > /tmp/qv-desktopmenu.txt << 'M'
 [DesktopMenu]
-"Re\&fresh"\t\t""\t\t"xrefresh"
+"\&Refresh"\t\t""\t\t"xrefresh"
 "Re\&start qvwm"\t""\t\tQVWM_RESTART
 ""\t\t\t""\t\tQVWM_SEPARATOR
 "\&Terminal"\t\t"term16.xpm"\t"aterm"
@@ -819,8 +914,8 @@ skip { next }
 /^UsePager[ \t]/    { print "UsePager\t\t= False"; next }
 /^PagingSize[ \t]/  { print "PagingSize\t\t= 1x1"; next }
 /^TopLeftPage[ \t]/ { print "TopLeftPage\t\t= +0+0"; next }
-/^include.*debian.qvwm-theme/ { print "include\t\t\t" home "/.qvwm/default.qvwm-theme"; next }
+/^include.*debian.qvwm-theme/ { print "include\t\t\t" home "/.qvwm/" theme ".qvwm-theme"; next }
 { print }
-' img="$IMG" home="$HOME" $SRC > ~/.qvwmrc
+' img="$IMG" home="$HOME" theme="$THEME" $SRC > ~/.qvwmrc
 rm -f /tmp/qv-*.txt
 echo "Written: ~/.qvwmrc and $(ls "$IMG" | wc -l) icons in $IMG"
