@@ -2,9 +2,9 @@
 # Starts the ISO or an installed test disk in the QEMU emulator with UEFI
 # firmware. Runs until the emulated machine powers off.
 #
-#   test/run-qemu.sh new CorePure64-UEFI-17.1.iso   empty test disk, start the ISO
-#   test/run-qemu.sh iso CorePure64-UEFI-17.1.iso   keep the test disk, start the ISO
-#   test/run-qemu.sh disk                           start from the test disk
+#   bash test/run-qemu.sh new CorePure64-UEFI-17.1.iso   empty test disk, start the ISO
+#   bash test/run-qemu.sh iso CorePure64-UEFI-17.1.iso   keep the test disk, start the ISO
+#   bash test/run-qemu.sh disk                           start from the test disk
 #
 # Needs qemu-system-x86_64, qemu-img and the OVMF firmware. On Debian or Ubuntu:
 #   sudo apt-get install qemu-system-x86 qemu-utils ovmf
@@ -69,7 +69,7 @@ if [ "$MODE" = new ]; then
   cp "$VARS" "$WORK/vars.fd"
 fi
 if [ ! -f "$WORK/disk.img" ] || [ ! -f "$WORK/vars.fd" ]; then
-  echo "No test disk in $WORK yet. Start with: $0 new <iso>"
+  echo "No test disk in $WORK yet. Start with: bash $0 new <iso>"
   exit 1
 fi
 

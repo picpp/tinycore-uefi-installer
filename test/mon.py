@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Types keys into the emulator started by run-qemu.sh and takes screenshots.
 
-  test/mon.py line:"tc-uefi-install" wait:5 line:sda wait:10 shot:step1.png
+  python3 test/mon.py line:"tc-uefi-install" wait:5 line:sda wait:10 shot:step1.png
 
 Steps, carried out in the order given:
   line:TEXT    type TEXT and press Enter (US keyboard layout)
