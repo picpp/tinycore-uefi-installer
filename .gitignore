@@ -1,2 +1,6 @@
 # Build results
 *.iso
+# Test disk and screenshots of the emulator tests
+test/work/
+test/__pycache__/
+*.png
