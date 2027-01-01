@@ -36,6 +36,11 @@
 # this file as well, and the installer's qvwm choice installs that patched
 # qvwm with its flat light and dark look in place of the Windows 95 look.
 #
+# If the chosen drive already holds an installation made by this installer,
+# it offers to update it instead: kernel, system image, boot loader and the
+# extensions the ISO carries are replaced; /home, /opt, saved settings and
+# all other extensions are kept.
+#
 # Tested in the QEMU emulator with UEFI firmware and on a Dell Wyse 3040
 # (live system, backup tool, installation with SSH, qvwm, time zone and
 # hostname). See README.md for what was and was not verified.
@@ -169,7 +174,8 @@ cat > "$ST/usr/bin/tc-uefi-install" << 'INSTALLER_END'
 # Installs Tiny Core Linux to one drive for UEFI boot.
 #   tc-uefi-install            asks for the drive
 #   tc-uefi-install mmcblk0    installs to the named drive
-# EVERYTHING ON THE DRIVE IS ERASED. Run as user tc.
+# EVERYTHING ON THE DRIVE IS ERASED, unless the drive holds an installation
+# made by this installer and you choose to update it. Run as user tc.
 
 set -e
 SRC=/opt/tcinstall
@@ -368,6 +374,219 @@ write_options() {
   sudo rm -rf $W
 }
 
+# ---- update of an existing installation
+# Label of a partition ($1), empty if it has none.
+label_of() {
+  sudo blkid $1 2> /dev/null | sed -n 's/.* LABEL="\([^"]*\)".*/\1/p'
+}
+
+# True if the drive holds an installation made by this installer: the two
+# partitions with their labels, the boot files and the tce folder.
+find_existing() {
+  local ok
+  if [ ! -b /dev/${P}1 ] || [ ! -b /dev/${P}2 ]; then return 1; fi
+  if [ "$(label_of /dev/${P}1)" != EFI ] || [ "$(label_of /dev/${P}2)" != TCDATA ]; then return 1; fi
+  sudo mkdir -p /mnt/${P}1 /mnt/${P}2
+  if ! sudo mount -o ro /dev/${P}1 /mnt/${P}1 2> /dev/null; then return 1; fi
+  if ! sudo mount -o ro /dev/${P}2 /mnt/${P}2 2> /dev/null; then sudo umount /mnt/${P}1; return 1; fi
+  ok=yes
+  for f in /mnt/${P}1/boot/vmlinuz64 /mnt/${P}1/boot/corepure64.gz \
+           /mnt/${P}1/EFI/BOOT/BOOTX64.EFI /mnt/${P}1/EFI/BOOT/grub/grub.cfg; do
+    if [ ! -f $f ]; then ok=no; fi
+  done
+  if [ ! -d /mnt/${P}2/tce/optional ]; then ok=no; fi
+  if [ $ok = yes ] && ! grep -q 'tce=LABEL=TCDATA/tce' /mnt/${P}1/EFI/BOOT/grub/grub.cfg; then ok=no; fi
+  sudo umount /mnt/${P}1 /mnt/${P}2
+  [ $ok = yes ]
+}
+
+# Kernel version an extension name ($1, without .tcz) is bound to, or empty.
+kver_of() {
+  echo "$1" | sed -n 's/.*-\([0-9][0-9.]*-tinycore64\)$/\1/p'
+}
+
+# Replaces what this ISO carries and keeps everything else.
+do_update() {
+  local E M B NEWK OLDK SYS REPL OLDMOD NOMOD OWN SAMEN n v b f A NEED FREE FLATSW SETUP HASQ DEF
+  E=/mnt/${P}1; M=/mnt/${P}2; T=$M/tce; B=/tmp/builtin/optional
+  NEWK=$(uname -r)
+  sudo mount /dev/${P}1 $E
+  sudo mount /dev/${P}2 $M
+  trap 'sudo umount /mnt/'${P}'1 /mnt/'${P}'2 2> /dev/null || true' EXIT
+
+  # ---- what would change; nothing is written yet
+  OLDK=$(strings $E/boot/vmlinuz64 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+-tinycore64' | head -n 1 || true)
+  SYS=same
+  for f in vmlinuz64 corepure64.gz; do
+    if ! cmp -s $SRC/$f $E/boot/$f; then SYS=differs; fi
+  done
+  REPL=""; OLDMOD=""; NOMOD=""; OWN=""; SAMEN=0
+  for f in $T/optional/*.tcz; do
+    if [ ! -f "$f" ]; then continue; fi
+    n=$(basename $f .tcz)
+    v=$(kver_of $n)
+    if [ -n "$v" ] && [ "$v" != "$NEWK" ]; then
+      b=${n%-$v}
+      if [ -f $B/$b-$NEWK.tcz ]; then OLDMOD="$OLDMOD $n"; else NOMOD="$NOMOD $n"; fi
+    elif [ -f $B/$n.tcz ]; then
+      if cmp -s $f $B/$n.tcz; then SAMEN=$((SAMEN + 1)); else REPL="$REPL $n"; fi
+    else
+      OWN="$OWN $n"
+    fi
+  done
+
+  HASQ=no
+  if [ -f $T/onboot.lst ]; then
+    if grep -qx 'qvwm.tcz' $T/onboot.lst; then HASQ=classic; fi
+    if grep -qx 'qvwm-flat.tcz' $T/onboot.lst; then HASQ=flat; fi
+  fi
+  FLATSW=no; SETUP=no
+  if [ $HASQ = classic ] && [ -f $B/qvwm-flat.tcz ]; then
+    echo
+    echo "The installed desktop is qvwm with the Windows 95 look. This ISO carries"
+    echo "qvwm with the flat look (light, dark and classic)."
+    printf "Switch to it? [Y/n]: "; read A
+    case "$A" in n|N) ;; *) FLATSW=yes ;; esac
+  fi
+  if [ $HASQ != no ] && [ -f $SRC/qvwm-setup.sh ] && [ -f $M/opt/bootsync.sh ]; then
+    echo
+    echo "The qvwm desktop can be set up again at the next start, with the menus,"
+    echo "shortcuts and themes of this ISO. That rewrites ~/.qvwmrc and the files in"
+    echo "~/.qvwm; your own changes to them are lost. A copy of ~/.qvwmrc is kept"
+    echo "as ~/.qvwmrc.before-update."
+    if [ $FLATSW = yes ]; then
+      echo "Without it the flat themes are not set up and the look stays as it is."
+      DEF=y; printf "Set up the desktop again? [Y/n]: "
+    else
+      DEF=n; printf "Set up the desktop again? [y/N]: "
+    fi
+    read A
+    case "${A:-$DEF}" in y|Y) SETUP=yes ;; esac
+  fi
+
+  # ---- room for the new extensions
+  NEED=4096
+  for n in $REPL; do NEED=$((NEED + $(wc -c < $B/$n.tcz) / 1024)); done
+  for n in $OLDMOD; do v=$(kver_of $n); NEED=$((NEED + $(wc -c < $B/${n%-$v}-$NEWK.tcz) / 1024)); done
+  if [ $FLATSW = yes ]; then NEED=$((NEED + 1024)); fi
+  FREE=$(df -k $M | tail -n 1 | awk '{print $(NF - 2)}')
+  if [ "$FREE" -lt "$NEED" ]; then
+    echo "Not enough room on the data partition: $NEED KB needed, $FREE KB free."
+    echo "Stopped. Nothing was changed."
+    exit 1
+  fi
+
+  echo
+  echo "Update of /dev/$D ($MODEL):"
+  if [ $SYS = differs ]; then
+    echo "  Kernel and system image: replaced (${OLDK:-unknown} -> $NEWK)"
+  else
+    echo "  Kernel and system image: already the same as in this ISO"
+  fi
+  echo "  Boot loader: installed again; the boot menu and its options are kept"
+  echo "  Extensions replaced by this ISO's version:${REPL:- none}"
+  if [ -n "$OLDMOD" ]; then echo "  Replaced by the version for the new kernel:$OLDMOD"; fi
+  if [ $FLATSW = yes ]; then echo "  qvwm: replaced by qvwm-flat"; fi
+  if [ $SETUP = yes ]; then echo "  qvwm desktop: set up again at the next start"; fi
+  echo "  Already current: $SAMEN extensions"
+  echo "  Kept as they are: /home, /opt, saved settings and passwords,"
+  echo "    and the extensions that are not on this ISO:${OWN:- none}"
+  if [ -n "$NOMOD" ]; then
+    echo "  WARNING: made for the old kernel, and this ISO has no newer version:"
+    echo "   $NOMOD"
+    echo "    They stay on the drive but will not load until you replace them."
+  fi
+  echo "Have you made a backup? If not, stop here and run: tc-backup"
+  printf "Type the drive name again to update: "
+  read A
+  if [ "$A" != "$D" ]; then
+    echo "Stopped. Nothing was changed."
+    exit 1
+  fi
+
+  echo "== Updating extensions"
+  for n in $REPL; do
+    sudo rm -f $T/optional/$n.tcz.dep $T/optional/$n.tcz.md5.txt
+    sudo cp $B/$n.tcz* $T/optional/
+    cmp $B/$n.tcz $T/optional/$n.tcz
+  done
+  # A newer version may depend on extensions the old one did not need.
+  for n in $REPL; do
+    if [ -f $B/$n.tcz.dep ]; then
+      for b in $(tr -d '\r' < $B/$n.tcz.dep); do
+        b=${b%.tcz}
+        case "$b" in *-KERNEL) b=${b%-KERNEL}-$NEWK ;; esac
+        copy_ext $b
+      done
+    fi
+  done
+  for n in $OLDMOD; do v=$(kver_of $n); copy_ext ${n%-$v}-$NEWK; done
+  if [ $FLATSW = yes ]; then copy_ext qvwm-flat; fi
+  if [ -f $T/onboot.lst ]; then
+    cp $T/onboot.lst /tmp/onboot.new
+    for n in $OLDMOD; do
+      v=$(kver_of $n)
+      sed -i "s/^$n\.tcz\$/${n%-$v}-$NEWK.tcz/" /tmp/onboot.new
+    done
+    if [ $FLATSW = yes ]; then sed -i 's/^qvwm\.tcz$/qvwm-flat.tcz/' /tmp/onboot.new; fi
+  fi
+  sync
+
+  if [ $SYS = differs ]; then
+    echo "== Replacing kernel and system image"
+    sudo cp $SRC/vmlinuz64 $SRC/corepure64.gz $E/boot/
+  fi
+  if [ -f /tmp/onboot.new ]; then
+    sudo cp /tmp/onboot.new $T/onboot.lst
+    rm -f /tmp/onboot.new
+  fi
+  for n in $OLDMOD; do
+    sudo rm -f $T/optional/$n.tcz $T/optional/$n.tcz.dep $T/optional/$n.tcz.md5.txt
+  done
+
+  if [ $SETUP = yes ]; then
+    # One-time setup at the next login of user tc, before the desktop starts.
+    sudo mkdir -p $M/opt/tcsetup
+    sudo cp $SRC/qvwm-setup.sh $M/opt/tcsetup/qvwm-setup.sh
+    sudo tee $M/opt/tcsetup/pending.sh > /dev/null << 'PENDING_END'
+if [ "$(id -un)" = tc ] && [ -z "$SSH_CONNECTION" ] && [ -f /opt/tcsetup/pending.sh ]; then
+  echo "After the update: setting up the qvwm desktop again ..."
+  if [ -f "$HOME/.qvwmrc" ]; then cp -p "$HOME/.qvwmrc" "$HOME/.qvwmrc.before-update"; fi
+  if sh /opt/tcsetup/qvwm-setup.sh; then
+    sudo rm -f /opt/tcsetup/pending.sh /etc/profile.d/tcupdate.sh
+    sudo sed -i '/tcsetup\/pending.sh/d' /opt/bootsync.sh
+  fi
+fi
+PENDING_END
+    if ! grep -q 'tcsetup/pending.sh' $M/opt/bootsync.sh; then
+      echo '[ -f /opt/tcsetup/pending.sh ] && cp /opt/tcsetup/pending.sh /etc/profile.d/tcupdate.sh' |
+        sudo tee -a $M/opt/bootsync.sh > /dev/null
+    fi
+  fi
+  sudo chown -R tc:staff $T
+
+  echo "== Installing the boot loader again"
+  sudo cp $E/EFI/BOOT/grub/grub.cfg /tmp/grub.cfg.keep
+  sudo grub-install --target=x86_64-efi --removable --no-nvram \
+    --efi-directory=$E --boot-directory=$E/EFI/BOOT
+  if ! cmp -s /tmp/grub.cfg.keep $E/EFI/BOOT/grub/grub.cfg; then
+    sudo cp /tmp/grub.cfg.keep $E/EFI/BOOT/grub/grub.cfg
+  fi
+  sudo rm -f /tmp/grub.cfg.keep
+
+  echo "== Result"
+  ls -l $E/EFI/BOOT/BOOTX64.EFI $E/EFI/BOOT/grub/grub.cfg $E/boot
+  cmp $SRC/vmlinuz64 $E/boot/vmlinuz64
+  cmp $SRC/corepure64.gz $E/boot/corepure64.gz
+  sync
+  sudo umount $E $M
+  trap - EXIT
+  echo
+  echo "Update finished. No error reported."
+  echo "Now run: sudo poweroff"
+  echo "Remove the installation medium once the power is off."
+}
+
 if [ "$(id -u)" = "0" ]; then
   echo "Run this as user tc, without sudo."
   exit 1
@@ -411,6 +630,24 @@ esac
 
 BLOCKS=$(awk -v d="$D" '$4 == d {print $3}' /proc/partitions)
 MODEL=$(cat /sys/block/$D/device/model /sys/block/$D/device/name 2> /dev/null | head -n 1)
+
+if find_existing; then
+  echo
+  echo "An installation made by this installer is on /dev/$D."
+  echo "  1) Update it. Replaced: kernel, system image, boot loader and the"
+  echo "     extensions this ISO carries. Kept: /home, /opt, saved settings,"
+  echo "     passwords and all other extensions"
+  echo "  2) Erase the drive and install anew"
+  while :; do
+    printf "Choice [1]: "; read A
+    case "$A" in
+      ""|1) do_update; exit 0 ;;
+      2) break ;;
+    esac
+  done
+  echo
+fi
+
 ask_options
 echo
 echo "Selected: keyboard $KEYMAP, SSH $SSH, desktop $DESK, time zone ${TZR:-UTC}, hostname ${HN:-box}"
