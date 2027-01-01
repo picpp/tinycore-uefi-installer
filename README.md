@@ -32,6 +32,7 @@ Before anything is written, the installer lists what it will replace, keep and w
 | File | What it is |
 | --- | --- |
 | [build-tc-iso.sh](build-tc-iso.sh) | Builds the ISO |
+| [test/](test/) | Two scripts and the steps to try the ISO, the installer and the update in the QEMU emulator, without touching a real drive |
 | [qvwm-setup.sh](qvwm-setup.sh) | Sets up the `qvwm` window manager for user `tc`: the Windows 95 look, or the flat look if the patched `qvwm` is installed (see below). The build packs it into the ISO if it lies next to the build script; without it the installer does not offer `qvwm`. It can also be run by hand on an installed Tiny Core |
 
 ## Build
@@ -55,6 +56,8 @@ Put `qvwm-flat.tcz`, `qvwm-flat.tcz.dep` and `qvwm-flat.tcz.md5.txt` into the sa
 Without those files the build and the installer work as before.
 
 ## Status
+
+The emulator tests below can be repeated with the scripts and steps in [test/](test/).
 
 - **On a real PC, one Dell Wyse 3040:** live system, backup tool, and an installation with SSH, `qvwm`, time zone and hostname.
 - **In the QEMU emulator with UEFI firmware only:** the installer's keyboard question, the other desktop choices, installations without SSH or without a desktop, wrong answers in the installer, and an ISO built without `qvwm-setup.sh`.
