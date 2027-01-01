@@ -21,7 +21,7 @@ The installer asks for keyboard layout, SSH (with a password for user `tc`), des
 | File | What it is |
 | --- | --- |
 | [build-tc-iso.sh](build-tc-iso.sh) | Builds the ISO |
-| [qvwm-setup.sh](qvwm-setup.sh) | Sets up the `qvwm` window manager (Windows 95 look) for user `tc`. The build packs it into the ISO if it lies next to the build script; without it the installer does not offer `qvwm`. It can also be run by hand on an installed Tiny Core |
+| [qvwm-setup.sh](qvwm-setup.sh) | Sets up the `qvwm` window manager for user `tc`: the Windows 95 look, or the flat look if the patched `qvwm` is installed (see below). The build packs it into the ISO if it lies next to the build script; without it the installer does not offer `qvwm`. It can also be run by hand on an installed Tiny Core |
 
 ## Build
 
@@ -35,10 +35,19 @@ This writes `CorePure64-UEFI-<version>.iso`, for example `CorePure64-UEFI-17.1.i
 
 Options are passed with `-e NAME=value` before `debian:trixie`. They are described at the top of the script: preselected keyboard layout, the list of layouts, an SSH key or fixed SSH password, extra extensions and the Tiny Core release.
 
+### Flat look for qvwm (optional)
+
+The project [qvwm-flat](https://github.com/picpp/qvwm-flat) builds a patched `qvwm` as the extension `qvwm-flat.tcz`. It draws flat windows with rounded corners instead of the Windows 95 look, has a light and a dark theme, and draws its text smoothly in the font Selawik, which comes with the extension.
+
+Put `qvwm-flat.tcz`, `qvwm-flat.tcz.dep` and `qvwm-flat.tcz.md5.txt` into the same folder before running the build. The installer then shows its fourth desktop choice as "qvwm (flat look, light and dark)" and installs that extension in place of Tiny Core's own `qvwm`. `qvwm-setup.sh` sets up both themes and the command `tc-theme light|dark|classic|toggle`, also reachable under Start → Settings → Appearance. `classic` brings back qvwm's own look.
+
+Without those files the build and the installer work as before.
+
 ## Status
 
 - **On a real PC, one Dell Wyse 3040:** live system, backup tool, and an installation with SSH, `qvwm`, time zone and hostname.
 - **In the QEMU emulator with UEFI firmware only:** the installer's keyboard question, the other desktop choices, installations without SSH or without a desktop, wrong answers in the installer, and an ISO built without `qvwm-setup.sh`.
+- **In the emulator, with the optional flat look:** an ISO built with `qvwm-flat.tcz`, the installer's choice "qvwm (flat look, light and dark)", the first start with smooth text, switching dark, light and dark again in one session, and a restart. With a later ISO: the menu entry Classic, `tc-theme light`, `classic` and `toggle`, and a restart in the classic look. Not tested on real hardware.
 - **Not tested:** the Docker command above as written. The builds ran with the same tools unpacked by hand. Booting the ISO written directly to a stick, without Ventoy, is also untested.
 
 The step-by-step record of these tests is in Appendix E of the guide in the companion project [tinycore-wyse3040](https://github.com/picpp/tinycore-wyse3040), which also has the hardware-specific parts for that device.
