@@ -32,6 +32,9 @@
 #
 # The installer asks for keyboard, SSH, desktop, time zone and hostname before it erases
 # anything. Put qvwm-setup.sh next to this file, or qvwm is not offered.
+# Put qvwm-flat.tcz and qvwm-flat.tcz.dep (from the project qvwm-flat) next to
+# this file as well, and the installer's qvwm choice installs that patched
+# qvwm with its flat light and dark look in place of the Windows 95 look.
 #
 # Tested in the QEMU emulator with UEFI firmware and on a Dell Wyse 3040
 # (live system, backup tool, installation with SSH, qvwm, time zone and
@@ -140,6 +143,19 @@ done
 for e in $ONDEMAND; do
   fetch_ext "$e"
 done
+# Optional: the patched qvwm with the flat look, if it lies next to this file.
+# Its dependencies are those of qvwm, which were fetched just above.
+if [ -f "$PWD/qvwm-flat.tcz" ]; then
+  if [ ! -f "$PWD/qvwm-flat.tcz.dep" ]; then
+    echo "qvwm-flat.tcz is here but qvwm-flat.tcz.dep is missing."; exit 1
+  fi
+  echo "   qvwm-flat.tcz (from this folder)"
+  if [ -f "$PWD/qvwm-flat.tcz.md5.txt" ]; then (cd "$PWD" && md5sum -c --quiet qvwm-flat.tcz.md5.txt); fi
+  cp "$PWD/qvwm-flat.tcz" "$PWD/qvwm-flat.tcz.dep" "$OPT/"
+  for d in $(tr -d '\r' < "$PWD/qvwm-flat.tcz.dep" | awk '{print $1}'); do
+    fetch_ext "$d"
+  done
+fi
 
 # Keyboard layouts the installer offers: the same list as the boot menu.
 { echo "us=US English"; echo "$LAYOUTS" | tr ';' '\n' | sed '/^$/d'; } > "$ST/opt/tcinstall/layouts"
@@ -207,7 +223,10 @@ ask_options() {
   echo "  1) none, text console only"
   echo "  2) flwm_topside (Tiny Core default)"
   echo "  3) jwm (taskbar and start menu)"
-  if [ -f $SRC/qvwm-setup.sh ]; then echo "  4) qvwm (Windows 95 look)"; fi
+  if [ -f $SRC/qvwm-setup.sh ]; then
+    if [ -f /tmp/builtin/optional/qvwm-flat.tcz ]; then echo "  4) qvwm (flat look, light and dark)"
+    else echo "  4) qvwm (Windows 95 look)"; fi
+  fi
   while :; do
     printf "Choice [1]: "; read A
     case "$A" in
@@ -297,7 +316,9 @@ write_options() {
     case $DESK in
       flwm_topside) L="$L wbar" ;;
       jwm) L="$L wbar jwm" ;;
-      qvwm) L="$L qvwm xfe" ;;
+      qvwm)
+        if [ -f /tmp/builtin/optional/qvwm-flat.tcz ]; then L="$L qvwm-flat xfe"
+        else L="$L qvwm xfe"; fi ;;
     esac
   fi
   for e in $L; do
